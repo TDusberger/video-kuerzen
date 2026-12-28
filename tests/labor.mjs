@@ -28,6 +28,27 @@ export async function laborStarten() {
       await p.setInputFiles("#f", pfad);
       return p.evaluate((k) => window.analysieren(document.getElementById("f").files[0], k), gedreht);
     },
+    /** Spielt die Datei in einem gewöhnlichen <video>-Element und misst den Ton am Ausgang. */
+    async abspielen(pfad, sekunden = 2.6) {
+      await p.setInputFiles("#f", pfad);
+      await p.mouse.click(300, 300);
+      return p.evaluate(async (s) => {
+        const v = document.createElement("video"), c = new AudioContext(), m = c.createAnalyser(), f = new Float32Array(2048);
+        v.src = URL.createObjectURL(document.getElementById("f").files[0]);
+        c.createMediaElementSource(v).connect(m).connect(c.destination);
+        await c.resume();
+        await v.play();
+        let max = 0, erster = null;
+        for (const t0 = performance.now(); performance.now() - t0 < s * 1000 && !v.ended;) {
+          m.getFloatTimeDomainData(f);
+          for (const x of f) if (Math.abs(x) > max) max = Math.abs(x);
+          if (erster === null && max > 0.4) erster = v.currentTime;
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        v.pause(); URL.revokeObjectURL(v.src); await c.close();
+        return { max, erster };
+      }, sekunden);
+    },
     async schliessen() { await browser.close(); server.closeAllConnections(); server.close(); },
   };
 }
@@ -39,7 +60,7 @@ async function imBrowser() {
   const tonhoehe = (k) => 1000 + (k % 40) * 50;
 
   window.erzeugen = async (a) => {
-    const { breite = 640, hoehe = 360, num, den = 1, anzahl, container = "mp4", video = "avc", ton = null, bitrate = 1_200_000, gop = 2, drehung = 0, zeiten = null, reich = false, name = "test" } = a;
+    const { breite = 640, hoehe = 360, num, den = 1, anzahl, container = "mp4", video = "avc", ton = null, bitrate = 1_200_000, gop = 2, drehung = 0, zeiten = null, reich = false, tonAb = 0, vorspur = false, name = "test" } = a;
     const rate = num / den, dauer = zeiten ? zeiten[anzahl] : anzahl / rate;
     const format = container === "webm" ? new M.WebMOutputFormat() : container === "mov" ? new M.MovOutputFormat({ fastStart: "in-memory" }) : new M.Mp4OutputFormat({ fastStart: "in-memory" });
     const output = new M.Output({ format, target: new M.BufferTarget() });
@@ -47,10 +68,14 @@ async function imBrowser() {
     const bild = new M.VideoSampleSource({ codec: video, bitrate, keyFrameInterval: gop });
     output.addVideoTrack(bild, { ...(zeiten ? {} : { frameRate: rate }), rotation: drehung });
     let klang = null;
-    if (ton) { klang = new M.AudioSampleSource({ codec: ton.codec, ...(ton.codec.startsWith("pcm") ? {} : { bitrate: 160_000 }) }); output.addAudioTrack(klang); }
+    if (ton) { klang = new M.AudioSampleSource({ codec: ton.codec, ...(ton.codec.startsWith("pcm") ? {} : { bitrate: 160_000 }) }); } // die Spur kommt nach einer eventuellen Vorspur
+    // Zweite Tonspur davor: Dauerton ohne Pieptöne
+    const davor = vorspur ? new M.AudioSampleSource({ codec: "aac", bitrate: 192_000 }) : null;
+    if (davor) output.addAudioTrack(davor);
+    if (klang) output.addAudioTrack(klang);
     await output.start();
     const flecken = Array.from({ length: 60 }, (_, i) => [Math.sin(i * 7.1) * 0.5 + 0.5, Math.cos(i * 3.7) * 0.5 + 0.5, (i * 47) % 360]);
-    let tonBis = 0;
+    let tonBis = tonAb;
     const tonWeiter = async (bis) => {
       while (ton && tonBis < Math.min(bis, dauer)) {
         const { rate: sr, kanaele } = ton, ab = Math.round(tonBis * sr), n = Math.min(sr, Math.round(dauer * sr) - ab), d = new Float32Array(n * kanaele);
@@ -62,6 +87,11 @@ async function imBrowser() {
         for (let k = 1; k < kanaele; k++) d.copyWithin(k * n, 0, n);
         const as = new M.AudioSample({ format: "f32-planar", sampleRate: sr, numberOfChannels: kanaele, timestamp: ab / sr, data: d });
         await klang.add(as);
+        if (davor) {
+          const v = new M.AudioSample({ format: "f32-planar", sampleRate: sr, numberOfChannels: 1, timestamp: ab / sr, data: Float32Array.from({ length: n }, (_, i) => 0.2 * Math.sin((2 * Math.PI * 500 * (ab + i)) / sr)) });
+          await davor.add(v);
+          v.close();
+        }
         as.close();
         tonBis = (ab + n) / sr;
       }

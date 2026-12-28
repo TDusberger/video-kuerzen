@@ -2,7 +2,7 @@
 
 Stand: 28.12.2026. Beim Speichern gibt es jetzt zwei Wege: „Genaue Länge – mit Neuberechnung“ (Vorgabe) und „Ungefähre Länge – ohne Neuberechnung“. Nichts ist committet, die anderen Projekte sind unverändert.
 
-- **Tests:** 310 Prüfungen in Microsoft Edge, alle bestanden. Die bisherigen Prüfungen des genauen Wegs sind weiter grün.
+- **Tests:** 371 Prüfungen (Stand Nachtrag am Ende) in Microsoft Edge, alle bestanden. Die bisherigen Prüfungen des genauen Wegs sind weiter grün.
 - **Geschwindigkeit ohne Neuberechnung:** 3 bis 7 Sekunden pro GB. Der genaue Weg braucht rund 7 bis 10 Sekunden pro Minute Video in 1080p.
 - **Ton-Versatz ohne Neuberechnung:** höchstens ein halbes Tonpaket (rund 10 bis 12 ms), gemessen bis 9,3 ms.
 - **Nicht geprüft:** Firefox und Safari, echte Kameradateien, HEVC.
@@ -112,3 +112,21 @@ Insgesamt werden 722 KB ausgeliefert, vorher 680 KB. Nur für Entwicklung und Te
 3. **Aufnahme in dusberger-com:** Adresse, Status „live“ und `quellcode` eintragen, dann das Kopf-Modul neu verteilen. Erst danach zeigt die Fußzeile „Quellcode (MIT)“.
 4. **Icon:** Eingebaut ist vorläufig das Schlüsselloch der Familie. Vorschlag für das Abzeichen: eine offene Schere an einem kurzen Filmstreifen, bei 16 px nur die Schere.
 5. **`npm audit`** meldet zwei Einträge der Stufe „high“ in `path-to-regexp` (über `@vercel/routing-utils`). Das läuft nur im Testserver und wird nicht ausgeliefert.
+
+## Nachtrag: kein Ton beim Abspielen
+
+**Ursache:** ein Programmierfehler in der Vorschau (`src/vorschau.ts`), nicht das Format des Videos. Der Worker schickt den Ton in kurzen Stücken an die Seite. Dabei gibt er den Speicher ab, und die Länge des Stücks steht danach auf 0. Genau diese Länge wurde aber erst nach dem Abschicken gelesen, um den Zeitpunkt des nächsten Stücks zu berechnen. Alle Stücke bekamen so denselben Zeitpunkt: ein kurzer Knall beim Start, dann Stille.
+
+**Betroffen** war die Vorschau bei jedem Video mit Ton seit der ersten Fassung, normal und geschnitten. Gespeicherte Dateien waren nicht betroffen. Die Tests hatten es nicht gefunden, weil sie Bild und gespeicherte Dateien prüften, aber nie den Tonausgang der Vorschau.
+
+**Behoben und ergänzt**
+- Die Länge wird vor dem Abschicken gelesen.
+- Gibt der Browser die Tonausgabe nicht frei oder lässt sich der Ton mittendrin nicht lesen, steht das über den Abspielknöpfen. Auf ein langsam startendes Tongerät (Bluetooth) wartet die Vorschau jetzt 4 statt 1 s.
+- Ist die Haupttonspur nicht lesbar, wird die nächste lesbare genommen, mit Hinweis. Ist keine lesbar, sagt die Seite das und nennt einen Ausweg.
+- „Dateiinfo: Tonspuren“ zeigt je Spur Codec, Profil, Abtastrate, Kanäle und Startversatz, dazu den Zustand der Tonausgabe.
+
+**Weitere vermutete Ursachen:** Die Autoplay-Sperre war es nicht, der Ausgang lief. Ein `<video>`-Element, das stumm sein könnte, benutzt die Vorschau nicht.
+
+**Geprüft:** Die neue Testgruppe „Ton am Ausgang“ (61 Prüfungen) misst den Pegel direkt vor dem Lautsprecher, normal und geschnitten, und vergleicht die Pieptöne mit dem gezeigten Bild. Mit dem alten Fehler schlägt sie fehl. Neue Testvideos: Handy-Video mit Drehung und 48 kHz mono, Ton 1,6 s später und 0,5 s früher als das Bild, zwei Tonspuren mit nicht lesbarer erster, HE-AAC, beschädigter Ton. Dateien aus beiden Speicherwegen klingen im `<video>`-Element, zehn davon auch in VLC geprüft. `npm test`: 371 Prüfungen in Edge bestanden; die Tongruppe auch in Chrome. Ausgeliefert werden jetzt 726 KB.
+
+**Grenzen:** Das HE-AAC-Testvideo ist nachgebildet (AAC mit 24 kHz, als HE-AAC gekennzeichnet), weil hier kein echter HE-AAC-Encoder verfügbar war. Beim genauen Weg lag der Ton dort 21 ms, beim schnellen 18 ms neben dem Bild. Eine echte Aufnahme wurde nicht geprüft.

@@ -2,10 +2,14 @@
 import type { Ereignis, Helfer } from "./helfer.ts";
 import type { Bereich } from "./schnitt.ts";
 
+const GERAET = "Der Browser gibt keinen Ton aus, die Vorschau läuft stumm. Bitte prüfen Sie, ob unter Windows ein Tonausgabegerät gewählt ist, und klicken Sie noch einmal auf „Abspielen“.";
+
 export class Abspieler {
   private readonly helfer: Helfer;
   private readonly rate: number | null;
   private readonly beendet: () => void;
+  /** Meldet, wenn kein Ton ausgegeben werden kann; leer = alles in Ordnung */
+  private readonly tonproblem: (text: string) => void;
   private ctx: AudioContext | null = null;
   private quellen = new Set<AudioBufferSourceNode>();
   private wartend: Ereignis[] = [];
@@ -14,7 +18,9 @@ export class Abspieler {
   nr = 0;
   laeuft = false;
 
-  constructor(helfer: Helfer, tonrate: number | null, beendet: () => void) { this.helfer = helfer; this.rate = tonrate; this.beendet = beendet; }
+  constructor(helfer: Helfer, tonrate: number | null, beendet: () => void, tonproblem: (text: string) => void) { this.helfer = helfer; this.rate = tonrate; this.beendet = beendet; this.tonproblem = tonproblem; }
+  /** Zustand der Tonausgabe für die Diagnose; null = noch nicht benutzt */
+  get ausgabe(): string | null { return this.ctx && (this.ctx.state === "running" ? `aktiv, ${(this.ctx.sampleRate / 1000).toLocaleString("de-DE")} kHz` : `nicht aktiv (${this.ctx.state})`); }
 
   async spielen(bereiche: Bereich[]): Promise<void> {
     this.anhalten();
@@ -22,11 +28,26 @@ export class Abspieler {
     const nr = ++this.nr;
     if (this.rate) {
       // Tonausgabe mit der Rate des Videos: dann wird zwischen den Stücken nichts umgerechnet und nichts knackt
-      this.ctx ??= new AudioContext({ sampleRate: this.rate, latencyHint: "playback" });
-      await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 1000))]).catch(() => { /* dann ohne Ton */ });
+      // Muss im Klick selbst angelegt und fortgesetzt werden, sonst hält der Browser die Ausgabe an
+      try { this.ctx ??= this.anlegen(this.rate); } catch { /* unten gemeldet */ }
+      // Tongeräte (Bluetooth, USB) brauchen zum Aufwachen manchmal länger
+      if (this.ctx && this.ctx.state !== "running") await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 4000))]).catch(() => { /* unten gemeldet */ });
       if (nr !== this.nr || !this.laeuft) return;
+      this.tonproblem(this.hoerbar() ? "" : GERAET);
     }
     void this.helfer.ruf("abspielen", { bereiche, nr });
+  }
+  private hoerbar(): boolean { return this.ctx?.state === "running"; }
+  private anlegen(rate: number): AudioContext {
+    const c = new AudioContext({ sampleRate: rate, latencyHint: "playback" });
+    // Gerät abgezogen oder vom System angehalten
+    c.addEventListener("statechange", () => {
+      if (!this.laeuft || c !== this.ctx || c.state === "running") return;
+      void c.resume().catch(() => { /* unten gemeldet */ });
+      setTimeout(() => { if (this.laeuft && c === this.ctx && c.state !== "running") this.tonproblem(GERAET); }, 1000);
+    });
+    c.addEventListener("error", () => this.tonproblem(GERAET));
+    return c;
   }
   anhalten(): void {
     if (this.laeuft) void this.helfer.ruf("anhalten");
@@ -54,6 +75,7 @@ export class Abspieler {
       // Tonuhr und Systemuhr laufen nicht ganz gleich: regelmäßig nachstellen
       if (ctx) this.takt = window.setInterval(melden, 2000);
     }
+    if (e.ereignis === "tonfehler") this.tonproblem(`Ab hier läuft die Vorschau ohne Ton. ${e.text as string}`);
     if (e.ereignis === "ende") { this.anhalten(); this.beendet(); }
     return true;
   }

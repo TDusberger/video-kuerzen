@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as M from "mediabunny";
 import { TMP } from "./hilfen.mjs";
 import { laborStarten } from "./labor.mjs";
 
@@ -30,10 +31,45 @@ export const VIDEOS = {
   "key1-30.webm": { num: 30, anzahl: 600, container: "webm", video: "vp9", ton: OPUS, gop: 1 },
   "key2-25-stumm.webm": { num: 25, anzahl: 500, container: "webm", video: "vp8", gop: 2 },
   "key5-2997.webm": { num: 30000, den: 1001, anzahl: 900, container: "webm", video: "vp9", ton: OPUS, gop: 5 },
+  // Näher an echten Aufnahmen: Handy (Rotation, 48 kHz mono, Ton beginnt später), Ton mit Vorlauf, zwei Tonspuren
+  "handy.mp4": { num: 30, anzahl: 300, drehung: 90, ton: { codec: "aac", rate: 48000, kanaele: 1 }, tonAb: 0.35 },
+  "ton-spaet.mp4": { num: 30000, den: 1001, anzahl: 300, ton: AAC44, tonAb: 1.6 },
+  "ton-frueh.mp4": { num: 25, anzahl: 250, ton: AAC48, tonAb: -0.5 },
+  "zwei-spuren.mov": { num: 30, anzahl: 300, container: "mov", ton: AAC48, vorspur: true },
   "schwankend.mp4": { num: 30, anzahl: 240, zeiten: wechselnd, ton: AAC48 },
   "hochkant.mp4": { num: 30, anzahl: 150, drehung: 90, ton: AAC48 },
   "hd-60s.mp4": { num: 30, anzahl: 1800, breite: 1920, hoehe: 1080, bitrate: 12_000_000, ton: AAC48, reich: true },
 };
+
+/** Dateien, die ein Browser nicht direkt erzeugt: fremdes Tonverfahren, beschädigter Ton, HE-AAC. */
+async function tonSonderfaelle() {
+  // Wie bei neuen iPhones: Die erste Tonspur ist räumlicher Ton („apac“), den Browser nicht lesen
+  const fremd = (name, ziel) => { const b = readFileSync(datei(name)), i = b.indexOf("mp4a", b.indexOf("stsd", b.indexOf("smhd"))); b.write("apac", i, "latin1"); b.write("dapa", b.indexOf("esds", i), "latin1"); writeFileSync(datei(ziel), b); };
+  fremd("zwei-spuren.mov", "zwei-spuren-iphone.mov");
+  fremd("key1-25.mp4", "ton-fremd.mp4");
+  /** Packt eine Datei neu und ändert dabei die Tonpakete */
+  const umpacken = async (name, ziel, angaben, paket) => {
+    const ein = new M.Input({ formats: M.ALL_FORMATS, source: new M.BufferSource(readFileSync(datei(name))) }), v = await ein.getPrimaryVideoTrack(), a = await ein.getPrimaryAudioTrack();
+    const aus = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() }), qv = new M.EncodedVideoPacketSource("avc"), qa = new M.EncodedAudioPacketSource("aac");
+    aus.addVideoTrack(qv); aus.addAudioTrack(qa);
+    await aus.start();
+    const mv = { decoderConfig: await v.getDecoderConfig() }, ma = { decoderConfig: { ...(await a.getDecoderConfig()), ...angaben } };
+    await Promise.all([
+      (async () => { for await (const p of new M.EncodedPacketSink(v).packets()) await qv.add(p, mv); qv.close(); })(),
+      (async () => { for await (const p of new M.EncodedPacketSink(a).packets()) await qa.add(paket(p), ma); qa.close(); })(),
+    ]);
+    await aus.finalize();
+    writeFileSync(datei(ziel), Buffer.from(aus.target.buffer));
+  };
+  await umpacken("key1-25.mp4", "ton-kaputt.mp4", {}, (p) => (p.timestamp > 3 ? p.clone({ data: new Uint8Array(p.data.length).fill(0xff) }) : p));
+  // HE-AAC erzeugt hier kein Encoder. VLC liefert AAC mit 24 kHz; die Kennung „SBR, Ausgabe 48 kHz“ macht daraus einen
+  // HE-AAC-Strom ohne Höhenanteil: Der Decoder nimmt den HE-AAC-Weg (halbe Kernrate, 2048 Samples je Paket).
+  if (existsSync(VLC)) {
+    spawnSync(VLC, ["-I", "dummy", datei("key5-30.mp4"), "--sout", "#transcode{acodec=mp4a,samplerate=24000,ab=96}:std{access=file,mux=mp4,dst=kern24.mp4}", "vlc://quit"], { cwd: FIXTURES, stdio: "ignore", timeout: 60_000 });
+    await umpacken("kern24.mp4", "he-aac.mp4", { codec: "mp4a.40.5", description: Uint8Array.of(0x2b, 0x11, 0x88, 0x00) }, (p) => p);
+    rmSync(datei("kern24.mp4"));
+  }
+}
 
 export async function alleErzeugen() {
   mkdirSync(FIXTURES, { recursive: true });
@@ -52,6 +88,7 @@ export async function alleErzeugen() {
     spawnSync(VLC, ["-I", "dummy", datei("mp4-30.mp4"), "--sout", `#transcode{vcodec=h264,venc=x264{keyint=60,min-keyint=60,scenecut=0,bframes=3,b-adapt=0,ref=3${zusatz}},vb=800,threads=4}:std{access=file,mux=mp4,dst=${n}}`, "vlc://quit"], { cwd: FIXTURES, stdio: "ignore", timeout: 60_000 });
     console.log(`✓ ${n} (VLC)`);
   }
+  await tonSonderfaelle();
   // Fehlerformate
   const mp4 = readFileSync(datei("mp4-25-stumm.mp4"));
   writeFileSync(datei("kein-video.mp4"), "Das ist nur Text.\n".repeat(200));

@@ -1,5 +1,6 @@
 // Vorschau im Worker: Einzelbilder, Wiedergabe beliebiger Bereiche, Vorschaubilder und Hüllkurve für die Zeitleiste.
 import { EncodedPacketSink, VideoSampleSink, type VideoSample } from "mediabunny";
+import { Meldung } from "./meldungen.ts";
 import type { Quelle } from "./quelle.ts";
 import { quellbild } from "./raster.ts";
 import type { Bereich } from "./schnitt.ts";
@@ -125,12 +126,14 @@ export class Vorschau {
       try {
         for await (const kanaele of this.q.ton(bereiche)) {
           if (!laeuft()) return;
+          // Die Länge vor dem Senden lesen: Übertragene Puffer sind danach leer
+          const n = kanaele[0].length;
           this.melden({ ereignis: "ton", nr, ab: ab / rate, rate, kanaele }, kanaele.map((k) => k.buffer));
-          ab += kanaele[0].length;
+          ab += n;
           if (ab / rate > 0.4) bereit();
           while (laeuft() && ab / rate - spielzeit() > 1.5) await warten(50);
         }
-      } catch { /* Vorschau läuft ohne Ton weiter */ } finally { bereit(); }
+      } catch (e) { if (laeuft()) this.melden({ ereignis: "tonfehler", nr, text: e instanceof Meldung ? e.message : `Der Ton ließ sich ab hier nicht lesen (${e instanceof Error ? e.message : String(e)}).` }); } finally { bereit(); }
     })();
     return { bereit: versprechen };
   }

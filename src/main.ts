@@ -1,7 +1,7 @@
 // Ablauf der Seite: öffnen, schneiden, Ziellänge, speichern. Gerechnet wird in Workern (arbeiter.ts), die Schnittlogik
 // steht in schnitt.ts.
 import { Abspieler } from "./abspieler.ts";
-import type { Info, Vorab } from "./quelle.ts";
+import type { Info, Tonspur, Vorab } from "./quelle.ts";
 import { $, el } from "./dom.ts";
 import { kopfStarten } from "./gemeinsam/kopf/kopf-verhalten.ts";
 import { Fehler, Helfer, type Ereignis } from "./helfer.ts";
@@ -80,7 +80,7 @@ async function oeffnen(datei: File): Promise<void> {
     await zeitleiste.ruf("oeffnen", { datei, vorab });
     kannSpeichern = await vorschau.ruf("faehigkeiten", { breite: info.breite & ~1, hoehe: info.hoehe & ~1, rate: info.raster.num / info.raster.den, ton: vorab.ton });
     if (nr !== ladeNr) return;
-    const abspieler = new Abspieler(vorschau, vorab.ton?.rate ?? null, () => abspielstand());
+    const abspieler = new Abspieler(vorschau, vorab.ton?.rate ?? null, () => abspielstand(), (text) => { $("tonproblem").textContent = text; $("tonproblem").hidden = !text; tonausgabeZeigen(); });
     offen = { datei, info, vorab, vorschau, leiste: zeitleiste, abspieler, keys: keyLagen(vorab.keys, info.raster) };
     vorschauEreignis = (e) => {
       if (e.ereignis === "bild") {
@@ -131,13 +131,32 @@ function schliessen(): void {
   $("schneiden").hidden = true;
   $("dateiinfo").textContent = "MP4, MOV, M4V oder WebM";
   $("hinweise").replaceChildren();
+  $("dateiangaben").hidden = true;
+  $("tonproblem").hidden = true;
+}
+
+const kanalText = (n: number): string => (n === 1 ? "mono" : n === 2 ? "stereo" : `${n} Kanäle`);
+/** Eine Zeile je Tonspur, damit man sie bei einem Fehler weitergeben kann */
+function spurText(s: Tonspur, i: number): string {
+  const khz = (r: number) => `${(r / 1000).toLocaleString("de-DE")} kHz`, ms = Math.round(s.versatz * 1000);
+  return [
+    `Spur ${i + 1}${s.verwendet ? " (verwendet)" : ""}: ${s.codec}${s.profil ? ` (${s.profil})` : ""}`, s.rate ? khz(s.rate) + (s.ausgabe !== s.rate ? ` (dekodiert ${khz(s.ausgabe)})` : "") : "", s.kanaele ? kanalText(s.kanaele) : "",
+    ms === 0 ? "beginnt mit dem Bild" : `beginnt ${Math.abs(ms).toLocaleString("de-DE")} ms ${ms > 0 ? "nach" : "vor"} dem Bild`, s.sprache && s.sprache !== "und" ? `Sprache ${s.sprache}` : "", s.lesbar ? "" : "in diesem Browser nicht lesbar",
+  ].filter(Boolean).join(", ");
+}
+function tonausgabeZeigen(): void {
+  const o = offen?.abspieler.ausgabe;
+  $("tonausgabe").textContent = !offen?.info.ton ? "" : `Tonausgabe des Browsers: ${o ?? "noch nicht benutzt"}`;
 }
 
 function dateiinfoZeigen(datei: File, info: Info): void {
   const r = info.raster, bild = `${info.videoCodec}, ${info.breite} × ${info.hoehe}`;
   const rate = `${(r.num / r.den).toLocaleString("de-DE", { maximumFractionDigits: 2 })} Bilder/s${r.variabel ? " (umgerechnet)" : ""}`;
-  const ton = info.ton ? `Ton ${info.ton.codec}, ${(info.ton.rate / 1000).toLocaleString("de-DE")} kHz, ${info.ton.kanaele === 1 ? "mono" : info.ton.kanaele === 2 ? "stereo" : `${info.ton.kanaele} Kanäle`}` : "ohne Ton";
+  const ton = info.ton ? `Ton ${info.ton.codec}, ${(info.ton.rate / 1000).toLocaleString("de-DE")} kHz, ${kanalText(info.ton.kanaele)}` : "ohne Ton";
   $("dateiinfo").replaceChildren(el("b", {}, datei.name), el("span", { id: "technik" }, [zeit(r.anzahl), bild, rate, ton, groesseText(datei.size)].join(" · ")));
+  $("dateiangaben").hidden = false;
+  $("tonspuren").replaceChildren(...(info.tonspuren.length ? info.tonspuren.map((s, i) => el("li", {}, spurText(s, i))) : [el("li", {}, "Keine Tonspur in der Datei.")]));
+  tonausgabeZeigen();
   $("hinweise").replaceChildren(...info.hinweise.map((h) => el("p", { class: "meldung achtung" }, h)));
 }
 

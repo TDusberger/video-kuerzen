@@ -15,12 +15,17 @@ export interface Vorab {
   keys: Float64Array;
   /** Speichern ohne Neuberechnung: Ausgabeformat, Umgang mit dem Ton, oder warum es nicht geht */
   schnell: { behaelter: "mp4" | "webm"; ton: "kopie" | "aac" | null; grund: string };
-  raster: Bildraster; ton: { rate: number; kanaele: number } | null;
+  raster: Bildraster; 
+  /** Verwendete Tonspur (Nummer in der Datei) mit dem Format nach dem Dekodieren */
+  ton: { rate: number; kanaele: number; spur: number } | null;
 }
+/** Tonspur für die Anzeige */
+export interface Tonspur { verwendet: boolean; lesbar: boolean; codec: string; profil: string; rate: number; ausgabe: number; kanaele: number; versatz: number; sprache: string }
 export interface Info {
   raster: Bildraster; breite: number; hoehe: number;
   videoCodec: string; videoCodecId: string; videoBitrate: number;
   ton: { codec: string; rate: number; kanaele: number } | null;
+  tonspuren: Tonspur[];
   hdr: boolean; hinweise: string[];
 }
 
@@ -45,11 +50,11 @@ export class Quelle {
     const input = new Input({ source: new BlobSource(datei, { maxCacheSize: 32 * 2 ** 20 }), formats: [MP4, QTFF, WEBM, MATROSKA] });
     try {
       if (!(await input.canRead())) throw new Meldung("Diese Datei ist kein lesbares Video. Unterstützt werden MP4, MOV, M4V und WebM.");
-      let video: InputVideoTrack | null, audio: InputAudioTrack | null;
-      try { video = await input.getPrimaryVideoTrack(); audio = await input.getPrimaryAudioTrack(); }
+      let video: InputVideoTrack | null, audio: InputAudioTrack | null, spuren: InputAudioTrack[];
+      try { video = await input.getPrimaryVideoTrack(); audio = await input.getPrimaryAudioTrack(); spuren = await input.getAudioTracks(); }
       catch { throw new Meldung("Die Datei ist beschädigt oder unvollständig und lässt sich nicht lesen."); }
       if (!video) throw new Meldung("Die Datei enthält kein Bild, nur Ton oder andere Daten.");
-      if (vorab) return { quelle: new Quelle(datei.size, input, video, audio, vorab), info: null };
+      if (vorab) return { quelle: new Quelle(datei.size, input, video, spuren.find((s) => s.id === vorab.ton?.spur) ?? null, vorab), info: null };
       const codec = await video.getCodec();
       if (codec === null || !(await video.canDecode())) throw new Meldung(nichtDekodierbar(codec, await video.getInternalCodecId()));
 
@@ -58,9 +63,13 @@ export class Quelle {
       const raster = rasterBestimmen(ts, letzteDauer);
       const hinweise: string[] = [];
       if (raster.variabel) hinweise.push(`Die Bildrate dieses Videos schwankt. Damit Schnitte genau sitzen, wird es mit festen ${(raster.num / raster.den).toLocaleString("de-DE", { maximumFractionDigits: 2 })} Bildern pro Sekunde bearbeitet und bei „Genaue Länge“ auch gespeichert.`);
-      const ton = audio ? await tonPruefen(audio) : null;
-      if (audio && !ton) hinweise.push(`Den Ton (${codecName(await audio.getCodec(), await audio.getInternalCodecId())}) kann dieser Browser nicht lesen. Das Ergebnis wird ohne Ton gespeichert.`);
-      if ((await input.getAudioTracks()).length > 1 && ton) hinweise.push("Das Video hat mehrere Tonspuren. Verwendet wird die Hauptspur.");
+      // Hauptspur zuerst; kann der Browser sie nicht lesen (z. B. räumlicher Ton neuer iPhones), die nächste lesbare
+      const haupt = audio;
+      let ton: Vorab["ton"] = null;
+      for (const s of [...(haupt ? [haupt] : []), ...spuren.filter((x) => x !== haupt)]) if ((ton = await tonPruefen(s))) { audio = s; break; }
+      const tonspuren = await Promise.all(spuren.map((s) => spurBeschreiben(s, ts[0], ton)));
+      if (audio && !ton) hinweise.push(`Den Ton (${codecName(await audio.getCodec(), await audio.getInternalCodecId())}) kann dieser Browser nicht lesen. Vorschau und Ergebnis sind deshalb ohne Ton. Was hilft: den Ton vorher nach AAC umwandeln, zum Beispiel mit VLC oder HandBrake.`);
+      if (spuren.length > 1 && ton) hinweise.push(audio === haupt ? "Das Video hat mehrere Tonspuren. Verwendet wird die Hauptspur." : `Die Haupttonspur (${codecName(await haupt!.getCodec(), await haupt!.getInternalCodecId())}) kann dieser Browser nicht lesen. Verwendet wird Spur ${spuren.indexOf(audio!) + 1}.`);
       const hdr = await video.hasHighDynamicRange();
       if (hdr) hinweise.push("Das Video hat erweiterten Farbumfang (HDR). Bei „Genaue Länge“ wird es mit normalem Farbumfang gespeichert, Farben und Helligkeit können leicht abweichen.");
       const quelle = new Quelle(datei.size, input, video, audio, { ts, davor, keys: await echteSchluesselbilder(video, keys, ts[0]), raster, ton, schnell: await schnellweg(input, codec, ton ? await audio!.getCodec() : null) });
@@ -68,7 +77,7 @@ export class Quelle {
       return { quelle, info: {
         raster, breite: await video.getDisplayWidth(), hoehe: await video.getDisplayHeight(),
         videoCodec: codecName(codec), videoCodecId: codec, videoBitrate: (bytes * 8) / dauer,
-        ton: ton && { codec: codecName(await audio!.getCodec()), ...ton }, hdr, hinweise,
+        ton: ton && { codec: codecName(await audio!.getCodec()), ...ton }, tonspuren, hdr, hinweise,
       } };
     } catch (e) {
       input.dispose();
@@ -81,18 +90,20 @@ export class Quelle {
     const { ts, raster } = this.vorab;
     let k = 0;
     for (const [von, bis] of bereiche) {
-      let n = von, aktuell: VideoSample | null = null;
+      let n = von, aktuell: VideoSample | null = null, neu: VideoSample | null = null;
       const it = new VideoSampleSink(this.video).samples(ts[quellbild(ts, raster, von)], ts[quellbild(ts, raster, bis - 1)] + 0.0005);
       try {
         for await (const s of it) {
+          neu = s;
           // Solange das neue Bild später beginnt als das gesuchte, gilt noch das vorige
           for (; aktuell && n < bis && ts[quellbild(ts, raster, n)] < s.timestamp - 0.0005; n++, k++) yield { k, n, bild: aktuell };
           aktuell?.close();
           aktuell = s;
+          neu = null;
         }
         if (!aktuell) throw new Meldung("An einer Stelle des Videos lassen sich keine Bilder lesen. Die Datei ist vermutlich beschädigt.");
         for (; n < bis; n++, k++) yield { k, n, bild: aktuell };
-      } finally { aktuell?.close(); }
+      } finally { aktuell?.close(); neu?.close(); }
     }
   }
 
@@ -113,16 +124,24 @@ export class Quelle {
     const { rate, kanaele } = this.vorab.ton!;
     // Etwas früher beginnen, damit der Dekoder eingeschwungen ist
     const vorlauf = Math.max(0.1, (await this.audio!.getPreRollDuration()) ?? 0);
+    let fremd = 0;
     for await (const s of new AudioSampleSink(this.audio!).samples(ab / rate - vorlauf, bis / rate + 0.002)) {
-      if (s.sampleRate !== rate || s.numberOfChannels !== kanaele) { s.close(); throw new Meldung("Der Ton wechselt mitten im Video sein Format. Speichern Sie das Video ohne Ton."); }
-      const k = Array.from({ length: kanaele }, (_, i) => {
+      if (s.sampleRate !== rate) {
+        // Einzelne Stücke in anderer Rate (Einschwingen von HE-AAC) werden still, ein dauerhafter Wechsel gemeldet
+        fremd += s.duration;
+        s.close();
+        if (fremd > 0.5) throw new Meldung("Der Ton wechselt mitten im Video seine Abtastrate. Ab dort kann er nicht verarbeitet werden. Speichern Sie das Video ohne Ton.");
+        continue;
+      }
+      const k = Array.from({ length: s.numberOfChannels }, (_, i) => {
         const f = new Float32Array(s.numberOfFrames);
         s.copyTo(f, { planeIndex: i, format: "f32-planar" });
         return f;
       });
       const start = Math.round(s.timestamp * rate);
       s.close();
-      yield { ab: start, kanaele: aufStereo(k) };
+      const g = aufStereo(k), soll = Math.min(2, kanaele);
+      yield { ab: start, kanaele: g.length === soll ? g : soll === 2 ? [g[0], g[0].slice()] : [g[0].map((x, i) => (x + g[1][i]) / 2)] };
     }
   }
   /** Index in der Datei zu einem dekodierten Bild */
@@ -182,11 +201,24 @@ async function schnellweg(input: Input, codec: VideoCodec, tonCodec: AudioCodec 
 async function tonPruefen(audio: InputAudioTrack): Promise<Vorab["ton"]> {
   try {
     if (!(await audio.getCodec()) || !(await audio.canDecode())) return null;
+    // Einige Stücke abwarten: HE-AAC meldet am Anfang manchmal noch die halbe Rate
+    let t: Vorab["ton"] = null, n = 0;
     for await (const s of new AudioSampleSink(audio).samples()) {
-      const t = { rate: s.sampleRate, kanaele: s.numberOfChannels };
+      t = { rate: s.sampleRate, kanaele: s.numberOfChannels, spur: audio.id };
       s.close();
-      return t;
+      if (++n >= 6) break;
     }
-  } catch { /* nicht lesbar */ }
-  return null;
+    return t;
+  } catch { return null; /* nicht lesbar */ }
+}
+
+const AAC_PROFILE: Record<string, string> = { "mp4a.40.2": "AAC-LC", "mp4a.40.02": "AAC-LC", "mp4a.40.5": "HE-AAC", "mp4a.40.05": "HE-AAC", "mp4a.40.29": "HE-AAC v2", "mp4a.40.42": "xHE-AAC" };
+async function spurBeschreiben(s: InputAudioTrack, bildstart: number, ton: Vorab["ton"]): Promise<Tonspur> {
+  const verwendet = s.id === ton?.spur, codec = await s.getCodec(), profil = (await s.getCodecParameterString().catch(() => null)) ?? "";
+  const rate = await s.getSampleRate().catch(() => 0);
+  return {
+    verwendet, lesbar: verwendet || (codec !== null && (await s.canDecode().catch(() => false))), codec: AAC_PROFILE[profil] ?? codecName(codec, await s.getInternalCodecId()), profil,
+    rate, ausgabe: verwendet ? ton!.rate : rate, kanaele: verwendet ? ton!.kanaele : await s.getNumberOfChannels().catch(() => 0),
+    versatz: (await s.getFirstTimestamp().catch(() => bildstart)) - bildstart, sprache: (await s.getLanguageCode().catch(() => "und")) ?? "und",
+  };
 }

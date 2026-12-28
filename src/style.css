@@ -204,6 +204,13 @@ progress::-moz-progress-bar { background: var(--blau); }
 .pruefliste dt { color: var(--neben); }
 .pruefliste dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
+/* Tonspuren für die Diagnose */
+.dateiangaben { margin: 0; font-size: 0.875rem; color: var(--text-2); }
+.dateiangaben summary { padding: 12px 4px; cursor: pointer; border-radius: 6px; }
+.dateiangaben ul { margin: 0 0 6px; padding-left: 24px; overflow-wrap: anywhere; }
+.dateiangaben p { margin: 0 0 8px 4px; }
+#tonproblem { margin: 8px 0 0; }
+
 /* Dateizeile nach dem Öffnen */
 .offen .ablage { cursor: default; }
 .offen .ablage__titel, .offen .dk-unterzeile { display: none; }

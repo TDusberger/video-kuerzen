@@ -37,12 +37,18 @@
 
       <div id="meldung" class="meldung fehler" role="alert" hidden></div>
       <p id="laden" class="meldung" role="status" hidden></p>
+      <details id="dateiangaben" class="dateiangaben" hidden>
+        <summary>Dateiinfo: Tonspuren</summary>
+        <ul id="tonspuren"></ul>
+        <p id="tonausgabe" class="nebentext"></p>
+      </details>
       <div id="hinweise" class="hinweise" role="status"></div>
 
       <div id="schneiden" class="schneiden" hidden>
         <div class="oben">
           <section class="kasten buehne" aria-label="Vorschau">
             <canvas id="vorschau" class="vorschau" role="img" aria-label="Aktuelles Bild des Videos"></canvas>
+            <p id="tonproblem" class="meldung achtung" role="status" hidden></p>
             <div class="transport">
               <button type="button" class="werkzeug" id="bildZurueck" aria-label="Ein Bild zurück" title="Ein Bild zurück (Pfeil links)"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4 7 10l7 6zM4.500 4v12"/></svg></button>
               <button type="button" class="werkzeug" id="abspielen" title="Abspielen oder anhalten (Leertaste)"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true"><path class="nur-steht" d="M6 3.500v13l10.500-6.500z"/><path class="nur-laeuft" d="M5 4h3.500v12H5zM11.500 4H15v12h-3.500z"/></svg><span id="abspielenText">Abspielen</span></button>

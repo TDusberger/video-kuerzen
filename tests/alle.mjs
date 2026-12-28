@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { PROJEKT } from "./hilfen.mjs";
 import { alleErzeugen } from "./testvideos.mjs";
 
-const NEBENEINANDER = ["kern", "ausgabe:a", "ausgabe:b", "ausgabe:c", "schnell:a", "schnell:b", "schnell:c", "bedienung", "ansicht", "web"], DANACH = ["bedienung:wiedergabe", "tempo"];
+const NEBENEINANDER = ["kern", "ausgabe:a", "ausgabe:b", "ausgabe:c", "schnell:a", "schnell:b", "schnell:c", "bedienung", "ansicht", "web"], DANACH = ["bedienung:wiedergabe", "ton", "tempo"];
 const GRUPPEN = [...NEBENEINANDER, ...DANACH];
 const ERGEBNIS = "@@ERGEBNIS@@";
 const [einzeln, kind] = process.argv.slice(2);
