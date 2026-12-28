@@ -1,0 +1,237 @@
+/* Video kürzen (video.dusberger.com): Farben und Schriften wie www.dusberger.com – nur hell, Schieferblau #1F3A5F.
+   Kopfleiste, Seitenrahmen und Fußzeile: gemeinsames Modul (Kopie aus ../dusberger-com, nicht ändern). */
+@import "./gemeinsam/kopf/kopf.css";
+
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url("./fonts/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url("./fonts/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("./fonts/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-weight: 300; font-display: swap; src: url("./fonts/outfit-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-weight: 500; font-display: swap; src: url("./fonts/outfit-latin-500-normal.woff2") format("woff2"); }
+
+:root {
+  --blau: #1f3a5f;
+  --blau-hover: #2a4b77;
+  --text: #151a23;
+  --text-2: #394150;
+  --neben: #5d6574;
+  --flaeche: #e8edf3;
+  --flaeche-2: #d5deea;
+  --grund: #f2f3f2;
+  --weiss: #ffffff;
+  --rahmen: #6f7d91; /* Ränder von Bedienelementen, mindestens 3:1 */
+  --fehler: #b42318;
+  --fehler-hg: #fdecea;
+  --achtung-hg: #fff6dd;
+  --achtung-rand: #d9b44a;
+  --fokus: #1f3a5f;
+  --schrift: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --schrift-titel: "Outfit", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { background: var(--grund); color: var(--text); font: 400 16px/1.55 var(--schrift); }
+a { color: var(--blau); text-underline-offset: 0.18em; }
+:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+.nur-vorlesen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.springen { position: absolute; left: 8px; top: -60px; z-index: 50; padding: 12px 16px; background: var(--weiss); border-radius: 8px; }
+.springen:focus { top: 8px; }
+
+/* Seitenrahmen (Breite, Ränder, Titel, Unterzeile) und Fußzeile kommen aus dem Kopf-Modul (kopf.css, dk-seite / dk-fuss). */
+main { display: flex; flex-direction: column; gap: 12px; }
+main:focus { outline: none; }
+main > .dk-seitenkopf { margin-bottom: 12px; } /* mit dem Abstand von main (12 px) zusammen 24 px wie in den anderen Werkzeugen */
+.nebentext { margin: 0; color: var(--neben); font-size: 0.875rem; }
+
+/* ---------- Knöpfe ---------- */
+.knopf, .werkzeug {
+  font: 500 15px/1.2 var(--schrift); color: var(--blau); background: var(--weiss); border: 1px solid var(--rahmen); border-radius: 8px; cursor: pointer;
+}
+.knopf { min-height: 44px; padding: 0 18px; }
+.knopf:hover, .werkzeug:hover { background: var(--flaeche); }
+.knopf.primaer { background: var(--blau); border-color: var(--blau); color: var(--weiss); }
+.knopf.primaer:hover { background: var(--blau-hover); }
+.knopf:disabled, .werkzeug[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.haken { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.haken input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--blau); }
+
+/* ---------- Öffnen und Meldungen ---------- */
+.kasten { background: var(--weiss); border: 1px solid var(--flaeche-2); border-radius: 12px; }
+/* Ablage: ein Feld zum Öffnen, Gestaltung wie bei metadaten und pdf-zu-bild */
+.ablage {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  min-height: 228px; padding: 24px; text-align: center; /* etwas niedriger als bei pdf-zu-bild: Fußzeile bei 1280 × 800 sichtbar */
+  background: var(--weiss); border: 2px dashed #9aa8bb; border-radius: 20px;
+  cursor: pointer; transition: border-color .15s, background-color .15s;
+}
+.ablage:hover, .ablage.ziehen { border-color: var(--blau); background: var(--flaeche); }
+.ablage__icon { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 16px; background: var(--flaeche); color: var(--blau); }
+.ablage__icon .icon { display: block; width: 32px; height: 32px; }
+.ablage__text { display: flex; flex-direction: column; gap: 4px; }
+.ablage__titel { color: var(--blau); font-family: var(--schrift-titel); font-weight: 500; font-size: clamp(1.25rem, 1.1rem + 0.8vw, 1.625rem); line-height: 1.25; }
+.ablage .knopf.primaer { border-radius: 10px; font-weight: 600; }
+.lokal { margin: 0; display: flex; justify-content: center; align-items: center; gap: 8px; color: #23683a; font-weight: 600; text-align: center; }
+.lokal .icon { display: block; flex: none; width: 1.25rem; height: 1.25rem; }
+/* Nach dem Öffnen: flache Zeile (Symbol, Dateiname, Knopf), damit die Seiten oben bleiben */
+.offen .ablage { flex-direction: row; min-height: 0; padding: 12px 16px; gap: 16px; text-align: left; border-radius: 14px; }
+.offen .ablage__icon { width: 44px; height: 44px; border-radius: 12px; }
+.offen .ablage__icon .icon { width: 24px; height: 24px; }
+.offen .ablage__text { flex: 1; min-width: 0; }
+.offen .ablage__titel { font-size: 1.0625rem; }
+.offen .lokal { display: none; }
+.ablage p { margin: 0; }
+.dateiinfo { color: var(--neben); overflow-wrap: anywhere; }
+.dateiinfo:empty { display: none; }
+.hinweise { display: flex; flex-direction: column; gap: 8px; }
+.hinweise:empty { display: none; }
+.meldung { margin: 0; padding: 10px 14px; border: 1px solid var(--flaeche-2); border-radius: 8px; background: var(--flaeche); color: var(--text); overflow-wrap: anywhere; }
+.meldung.achtung { background: var(--achtung-hg); border-color: var(--achtung-rand); }
+.meldung.fehler { background: var(--fehler-hg); border-color: #f5c2bc; color: var(--fehler); }
+
+/* ---------- Arbeitsfläche ---------- */
+.schneiden { display: flex; flex-direction: column; gap: 12px; }
+.schneiden .kasten { padding: 16px; min-width: 0; }
+.schneiden h2 { margin: 0 0 10px; font: 500 1.1875rem/1.25 var(--schrift-titel); color: var(--blau); }
+.werkzeug { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 6px 12px; }
+.werkzeug svg { flex: none; }
+.werkzeug.aktiv { background: var(--blau); border-color: var(--blau); color: var(--weiss); }
+.gruppe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.textfeld { height: 44px; min-width: 0; padding: 0 12px; border: 1px solid var(--rahmen); border-radius: 8px; background: var(--weiss); color: var(--text); font: 400 16px var(--schrift); font-variant-numeric: tabular-nums; }
+.textfeld[aria-invalid="true"] { border-color: var(--fehler); box-shadow: 0 0 0 1px var(--fehler); }
+input[type="range"] { accent-color: var(--blau); min-height: 32px; cursor: pointer; }
+
+.oben { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; }
+.unten { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+.schneiden .buehne { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.vorschau { flex: 1 1 0; display: block; width: 100%; min-height: 280px; max-height: 60vh; object-fit: contain; background: #151a23; border-radius: 8px; }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stelle { margin-right: auto; padding-left: 6px; font-variant-numeric: tabular-nums; }
+.stelle b { font-weight: 600; }
+.schneiden:not(.laeuft) .nur-laeuft, .laeuft .nur-steht { display: none; }
+
+/* Länge und Ziellänge */
+.laengen { display: flex; flex-direction: column; gap: 10px; }
+.schneiden .laengen h2 { margin: 0; }
+.laengen p { margin: 0; }
+.ergebniszeile { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 8px; color: var(--text-2); font-size: 0.875rem; }
+.ergebniszeile b { font: 500 1.75rem/1.2 var(--schrift-titel); color: var(--blau); font-variant-numeric: tabular-nums; }
+.zeitfelder { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.zeitfelder label, .zielfeld, .optionen label { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; font-weight: 500; }
+.zeitfelder .textfeld, .zielfeld .textfeld, .optionen .textfeld { width: 100%; }
+.laengen .zielstatus { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--achtung-rand); background: var(--achtung-hg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.laengen .zielstatus.erreicht { border-color: #23683a; background: #e6f3ea; color: #1d5a31; }
+.folgt { display: flex; flex-wrap: wrap; column-gap: 10px; margin: 0; padding: 0; border: 0; font-size: 0.875rem; }
+.folgt legend { padding: 0; font-size: 0.875rem; font-weight: 500; }
+.folgt .haken { gap: 5px; }
+.teiler { display: flex; flex-direction: column; font-size: 0.875rem; font-weight: 500; }
+.teiler input { width: 100%; margin: 0; }
+.teilerwerte { display: flex; justify-content: space-between; color: var(--neben); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* ---------- Zeitleiste (Maße der Zeichnung in zeitleiste.ts) ---------- */
+.zl-leiste { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+.werkzeug[aria-disabled="true"] { cursor: default; }
+.zl-rahmen { position: relative; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--flaeche-2); border-radius: 8px; background: var(--weiss); }
+.zl-inhalt { position: relative; min-width: 100%; height: 126px; user-select: none; -webkit-user-select: none; touch-action: pan-x; cursor: pointer; }
+.zl-inhalt.zieht { cursor: grabbing; }
+.zl-bild { position: sticky; left: 0; display: block; height: 126px; }
+.zl-weg { position: absolute; top: 22px; bottom: 0; background: repeating-linear-gradient(135deg, rgb(21 26 35 / 0.72) 0 6px, rgb(57 65 80 / 0.72) 6px 12px); }
+/* Ohne Neuberechnung: kommt ab dem Schlüsselbild zusätzlich mit */
+.zl-weg--dazu { top: 22px; background: rgb(214 140 20 / 0.38); border-left: 3px solid #8a5300; }
+.keylegende i { display: inline-block; width: 0; margin-right: 4px; border: 5px solid transparent; border-top-color: #8a5300; border-bottom: 0; }
+.zl-weg--marke { background: rgb(180 35 24 / 0.4); }
+.zl-griff { position: absolute; top: 22px; bottom: 0; width: 12px; background: var(--blau); cursor: ew-resize; touch-action: none; outline-offset: 1px; }
+.zl-griff::before { content: ""; position: absolute; inset: 0 -7px; } /* größere Trefferfläche */
+.zl-griff::after { content: ""; position: absolute; left: 5px; top: 50%; width: 2px; height: 28px; margin-top: -14px; background: var(--weiss); border-radius: 1px; }
+/* Griffe liegen außerhalb des behaltenen Teils, damit sie kein Bild verdecken */
+.zl-griff--anfang { transform: translateX(-100%); border-radius: 8px 0 0 8px; }
+.zl-griff--ende { border-radius: 0 8px 8px 0; }
+.zl-griff--von, .zl-griff--bis { width: 8px; background: var(--fehler); }
+.zl-griff--von::after, .zl-griff--bis::after { left: 3px; }
+.zl-griff--bis { transform: translateX(-100%); }
+.zl-griff--kopf { top: 0; width: 2px; margin-left: -1px; background: var(--text); box-shadow: 0 0 0 1px var(--weiss); z-index: 2; }
+.zl-griff--kopf::before { inset: 0 -9px auto; height: 22px; }
+.zl-griff--kopf::after { left: -6px; top: 8px; width: 14px; height: 14px; margin: 0; background: var(--text); border: 2px solid var(--weiss); border-radius: 50%; }
+.zl-griff:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--weiss); z-index: 3; }
+.zl-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.zl-zoom input { flex: 0 1 180px; min-width: 80px; }
+.tasten { margin-left: auto; }
+.ansage { margin: 10px 0 0; color: var(--text-2); font-size: 0.9375rem; }
+.ansage:empty { display: none; }
+
+/* ---------- Schnitte und Speichern ---------- */
+.schnittliste { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.schnittliste li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; background: var(--flaeche); border-radius: 8px; }
+.schnittname { flex: 1 1 130px; font-variant-numeric: tabular-nums; }
+.schnittliste label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; }
+.schnittliste .textfeld { width: 112px; }
+.wege { display: grid; gap: 8px; margin: 0 0 10px; padding: 0; border: 0; }
+.weg { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--flaeche-2); border-radius: 8px; cursor: pointer; }
+.weg:has(input:checked) { border-color: var(--blau); box-shadow: inset 0 0 0 1px var(--blau); background: var(--flaeche); }
+.weg:has(input:focus-visible) { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.weg:has(input:disabled) { cursor: default; background: none; }
+.weg input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--blau); }
+.weg b { display: block; font-weight: 600; font-size: 0.9375rem; line-height: 1.35; }
+.weg .nebentext { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#schnellHinweis { margin: 0 0 12px; }
+#optionenHinweis { margin: 0; }
+.optionen select:disabled { color: var(--neben); background: var(--flaeche); cursor: default; }
+.optionen { display: grid; gap: 10px; margin-bottom: 4px; }
+#speicherHinweis { margin: 0 0 12px; }
+#speichern { width: 100%; }
+
+/* ---------- Dialoge ---------- */
+.dialog { width: min(100vw - 24px, 480px); max-height: calc(100dvh - 24px); padding: 20px; border: 0; border-radius: 16px; background: var(--weiss); color: var(--text); box-shadow: 0 24px 60px rgb(31 58 95 / 0.3); }
+.dialog-breit { width: min(100vw - 24px, 560px); }
+.dialog::backdrop { background: rgb(21 26 35 / 0.45); }
+.dialog h2 { margin: 0 0 12px; font: 500 1.375rem/1.2 var(--schrift-titel); color: var(--blau); }
+.dialog h2:focus { outline: none; }
+.dialog p { margin: 0 0 8px; }
+.dialog-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+a.knopf { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+progress { display: block; width: 100%; height: 14px; margin-bottom: 8px; border: 0; border-radius: 7px; overflow: hidden; background: var(--flaeche-2); accent-color: var(--blau); }
+progress::-webkit-progress-bar { background: var(--flaeche-2); }
+progress::-webkit-progress-value { background: var(--blau); }
+progress::-moz-progress-bar { background: var(--blau); }
+#balkenText { font-variant-numeric: tabular-nums; }
+.meldung.gut { background: #e6f3ea; border-color: #23683a; color: #1d5a31; font-weight: 600; }
+.standbilder { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.standbilder figure { margin: 0; }
+.standbilder canvas { display: block; width: 100%; max-height: 180px; object-fit: contain; background: #151a23; border-radius: 6px; }
+.standbilder figcaption { margin-top: 4px; color: var(--neben); font-size: 0.8125rem; }
+.pruefliste { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.pruefliste dt { color: var(--neben); }
+.pruefliste dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+/* Dateizeile nach dem Öffnen */
+.offen .ablage { cursor: default; }
+.offen .ablage__titel, .offen .dk-unterzeile { display: none; }
+.dateiinfo b { display: block; color: var(--text); font-weight: 600; }
+.dateiinfo span { font-size: 0.875rem; }
+
+@media (max-width: 999px) {
+  .oben, .unten { grid-template-columns: minmax(0, 1fr); }
+  .vorschau { flex: none; min-height: 0; max-height: 50vh; }
+}
+@media (max-width: 640px) {
+  .ablage { min-height: 200px; padding: 24px 16px; }
+  .offen .ablage { flex-wrap: wrap; }
+  .offen .ablage__text { flex-basis: calc(100% - 60px); }
+  .offen .ablage .knopf { width: 100%; }
+  .schneiden .kasten { padding: 12px; }
+  .stelle { order: -1; flex: 1 0 100%; padding: 0; }
+  #fassung { flex: 1 1 100%; }
+  .tasten { display: none; }
+  .zl-leiste .werkzeug { padding: 6px 10px; }
+  .schnittliste label { flex: 1 1 40%; }
+  .schnittliste .textfeld { flex: 1; width: 0; padding: 0 8px; }
+  .schnittliste .werkzeug { flex: 1; }
+  .schnittname { flex-basis: 100%; }
+  .dialog-knoepfe .knopf { flex: 1; }
+}
+@media (forced-colors: active) {
+  .zl-griff { background: Highlight; forced-color-adjust: none; }
+  .zl-weg { border: 1px solid; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }

@@ -1,0 +1,30 @@
+{
+  "name": "video-kuerzen",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Videos lokal im Browser bildgenau kürzen, Teile herausschneiden und auf eine exakte Ziellänge bringen – Web-Werkzeug für https://video.dusberger.com/",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/check-build-web.mjs",
+    "build:web": "npm run build",
+    "check": "node scripts/check-build-web.mjs",
+    "icons": "node scripts/icons-erzeugen.mjs",
+    "testvideos": "node tests/testvideos.mjs",
+    "pretest": "npm run build",
+    "test": "node tests/alle.mjs"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.8"
+  },
+  "devDependencies": {
+    "@vercel/routing-utils": "^6.6.6",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
