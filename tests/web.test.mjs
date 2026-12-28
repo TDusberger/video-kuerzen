@@ -23,7 +23,14 @@ export async function ausfuehren() {
   const asset = "/assets/" + readdirSync(join(WEB, "assets")).find((d) => d.endsWith(".css"));
   g.pruefe("Zwischenspeicher: Seite no-cache, Assets unveränderlich", kopf("/")["cache-control"] === "no-cache" && kopf("/sw.js")["cache-control"] === "no-cache" && /immutable/.test(kopf(asset)["cache-control"]));
   const datei = (d) => readFileSync(join(WEB, d)), masse = (b) => `${b.readUInt32BE(16)}×${b.readUInt32BE(20)}`, ico = datei("favicon.ico");
-  g.pruefe("Icon (vorläufig): Schlüsselloch", ["icon.svg", "favicon.svg"].every((d) => datei(d).toString().includes('data-zeichen="schluesselloch"')));
+  const iconSvg = datei("icon.svg").toString(), favSvg = datei("favicon.svg").toString();
+  g.pruefe("Icon: Schieferblau, weißes Schlüsselloch und Abzeichen „Schere am Filmstreifen“ (aus dusberger-com/docs/icons)",
+    iconSvg.includes('fill="#1f3a5f"') && iconSvg.includes('fill="#ffffff"') && iconSvg.includes('fill="#d5deea"') && iconSvg.includes('data-zeichen="schere"') && iconSvg.includes("<rect x=\"15.5\""));
+  g.pruefe("Favicon: vereinfacht – nur die Schere weiß auf Schieferblau, ohne Abzeichen und Filmstreifen",
+    /viewBox="0 0 32 32"/.test(favSvg) && favSvg.includes('fill="#1f3a5f"') && favSvg.includes('data-zeichen="schere"') && favSvg.includes('stroke="#ffffff"') && !favSvg.includes("#d5deea") && !favSvg.includes('x="15.5"'));
+  g.pruefe("Icons gleich der Vorlage in dusberger-com", ["icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.svg", "favicon.ico"]
+    .every((d) => !existsSync(join(PROJEKT, "../dusberger-com/docs/icons/video-kuerzen", d)) || datei(d).equals(readFileSync(join(PROJEKT, "../dusberger-com/docs/icons/video-kuerzen", d)))));
+  g.pruefe("Manifest: maskable-Icon eingetragen", JSON.parse(datei("manifest.webmanifest").toString()).icons.some((i) => i.purpose === "maskable" && i.src === "icon-maskable-512.png"));
   g.gleich("Icon: favicon.ico mit 16 und 32", [ico.readUInt16LE(4), ico[6], ico[7], ico[22], ico[23]], [2, 16, 16, 32, 32]);
   g.gleich("Icon: Maße 192, 512, maskable 512, Apple 180", ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"].map((d) => masse(datei(d))), ["192×192", "512×512", "512×512", "180×180"]);
   g.pruefe("Manifest: alle Icons vorhanden", JSON.parse(datei("manifest.webmanifest").toString()).icons.every((i) => datei(i.src).length));
